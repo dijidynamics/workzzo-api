@@ -1,5 +1,5 @@
 //add here taskquerires from queries
-const { getAllTasks, insertTask } = require("../queries/taskQueries");
+const { getAllTasks, insertTask, insertAdmin } = require("../queries/taskQueries");
 
 //GET ALL TASKS
 const getTasks = async (req, res) => {
@@ -62,8 +62,63 @@ const createTask = async (req, res) => {
 
 };
 
+// INSERT NEW ADMIN
+const signupAdmin = async (req, res) => {
+    try {
+
+        const {
+            username,
+            password_hash,
+            organization_name
+        } = req.body;
+
+        // CHECK REQUIRED FIELDS
+        if (
+            !username ||
+            !password_hash ||
+            !organization_name
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "All fields are required"
+            });
+        }
+
+        // CALL INSERT QUERY
+        const admin = await insertAdmin(
+            username,
+            password_hash,
+            organization_name
+        );
+
+        // SUCCESS RESPONSE
+        return res.status(201).json({
+            success: true,
+            message: "Admin created successfully",
+            data: admin
+        });
+
+    } catch (error) {
+
+        // DUPLICATE EMAIL
+        if (error.code === "23505") {
+            return res.status(409).json({
+                success: false,
+                message: "Email already exists. Please try a different email."
+            });
+        }
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to create admin"
+        });
+    }
+};
+
+
 // EXPORT FUNCTIONS
 module.exports = {
     getTasks,
-    createTask 
+    createTask,
+    signupAdmin
 };

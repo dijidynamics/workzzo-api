@@ -20,7 +20,23 @@ const insertTask = async (task_name, description, assign_to) => {
     return result.rows[0];
 };
 
+//INSERT NEW ADMIN
+const insertAdmin = async (
+    username,
+    password_hash,
+    organization_name ) => {
+        const result = await pool.query(
+            `INSERT INTO workzzoadmin
+            (username, password_hash, organization_name)
+            VALUES ($1, $2, $3)
+            RETURNING id, username, organization_name, created_at`,
+            [username, password_hash, organization_name]
+        );
+        return result.rows[0];
+    };
+
 module.exports = {
     getAllTasks,
-    insertTask
+    insertTask,
+    insertAdmin
 };
