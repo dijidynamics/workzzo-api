@@ -35,8 +35,21 @@ const insertAdmin = async (
         return result.rows[0];
     };
 
+
+// check login details
+const getAdminByEmail = async (username) => {
+
+    const result = await pool.query(
+        `SELECT id, username, password_hash, organization_name
+         FROM workzzoadmin WHERE username = $1`,
+         [username]
+    );
+    return result.rows[0];
+};
+
 module.exports = {
     getAllTasks,
     insertTask,
-    insertAdmin
+    insertAdmin,
+    getAdminByEmail
 };

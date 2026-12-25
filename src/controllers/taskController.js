@@ -1,5 +1,5 @@
 //add here taskquerires from queries
-const { getAllTasks, insertTask, insertAdmin } = require("../queries/taskQueries");
+const { getAllTasks, insertTask, insertAdmin, getAdminByEmail } = require("../queries/taskQueries");
 
 //GET ALL TASKS
 const getTasks = async (req, res) => {
@@ -116,9 +116,64 @@ const signupAdmin = async (req, res) => {
 };
 
 
+const loginAdmin = async (req, res) => {
+
+    try {
+        const { username, password_hash } = req.body;
+
+        // CHECK REQUIRED FIELDS
+        if (!username || !password_hash) {
+            return res.status(400).json({
+                success: false,
+                message: "Email and password are required"
+            });
+        }
+
+        // FIND ADMIN BY EMAIL
+        const admin = await getAdminByEmail(username);
+
+        // CHECK EMAIL
+        if (!admin) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid email or password"
+            });
+        }
+
+        // LOCAL TESTING ONLY - CHECK PASSWORD
+        if (admin.password_hash !== password_hash) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid email or password"
+            });
+        }
+
+        // LOGIN SUCCESS
+        return res.status(200).json({
+            success: true,
+            message: "Login successful",
+            user: {
+                id: admin.id,
+                username: admin.username,
+                organization_name: admin.organization_name
+            }
+        });
+
+    } catch (error) {
+
+        console.error("Login error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Login failed"
+        });
+    }
+};
+
 // EXPORT FUNCTIONS
 module.exports = {
     getTasks,
     createTask,
-    signupAdmin
+    signupAdmin,
+    loginAdmin
 };
