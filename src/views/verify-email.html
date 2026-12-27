@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Verify Email | WorkZzo</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            background: #f1f5f9;
+            font-family: Arial, sans-serif;
+            color: #1e293b;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 440px;
+            padding: 35px;
+            background: #ffffff;
+            border-radius: 16px;
+            text-align: center;
+            box-shadow: 0 8px 30px rgba(0,0,0,0.08);
+        }
+
+        .logo {
+            font-size: 32px;
+            font-weight: bold;
+            color: #2563eb;
+        }
+
+        .tagline {
+            font-size: 13px;
+            color: #64748b;
+            margin-bottom: 30px;
+        }
+
+        .icon {
+            font-size: 55px;
+            margin-bottom: 15px;
+        }
+
+        h1 {
+            font-size: 24px;
+            margin-bottom: 12px;
+        }
+
+        p {
+            font-size: 15px;
+            line-height: 1.6;
+            color: #64748b;
+        }
+
+        button {
+            width: 100%;
+            margin-top: 20px;
+            padding: 14px;
+            border: none;
+            border-radius: 8px;
+            background: #2563eb;
+            color: white;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #1d4ed8;
+        }
+
+        button:disabled {
+            background: #94a3b8;
+            cursor: not-allowed;
+        }
+
+        #status {
+            margin-top: 20px;
+            font-size: 14px;
+            overflow-wrap: anywhere;
+        }
+
+        .success {
+            color: #16a34a;
+        }
+
+        .error {
+            color: #dc2626;
+        }
+
+        footer {
+            margin-top: 30px;
+            color: #94a3b8;
+            font-size: 12px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <main class="container">
+
+        <div class="logo">WorkZzo</div>
+        <div class="tagline">Assign. Track. Complete.</div>
+
+        <div class="icon" id="icon">✉️</div>
+
+        <h1 id="heading">Verify Your Email</h1>
+
+        <p id="description">
+            Click the button below to verify your email
+            and activate your WorkZzo admin account.
+        </p>
+
+        <button id="verifyButton" type="button">
+            Verify My Email
+        </button>
+
+        <p id="status" role="status" aria-live="polite"></p>
+
+        <footer>© WorkZzo</footer>
+
+    </main>
+
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        const token = params.get("token");
+
+        const button = document.getElementById("verifyButton");
+        const status = document.getElementById("status");
+        const heading = document.getElementById("heading");
+        const description = document.getElementById("description");
+        const icon = document.getElementById("icon");
+
+        if (!token || !/^[0-9a-f]{64}$/.test(token)) {
+            button.hidden = true;
+            icon.textContent = "⚠️";
+            heading.textContent = "Invalid Verification Link";
+            description.textContent =
+                "Please open the complete verification link from your email.";
+        }
+
+        button.addEventListener("click", async () => {
+            button.disabled = true;
+            button.textContent = "Verifying...";
+            status.textContent = "";
+            status.className = "";
+
+            try {
+                const response = await fetch(
+                    "/api/tasks/verifyAdminEmail",
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({ token })
+                    }
+                );
+
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    icon.textContent = "✅";
+                    heading.textContent = "Email Verified!";
+                    description.textContent =
+                        "Your admin account is now active. You can return to WorkZzo and log in.";
+
+                    button.hidden = true;
+                    status.className = "success";
+                    status.textContent = "Account activated successfully.";
+
+                    // Remove token from the address bar after success.
+                    window.history.replaceState(
+                        null,
+                        "",
+                        window.location.pathname
+                    );
+
+                } else {
+                    icon.textContent = "⚠️";
+                    heading.textContent = "Verification Unsuccessful";
+                    description.textContent =
+                        "This link may already be used or invalid. Return to WorkZzo for assistance.";
+
+                    button.hidden = true;
+                    status.className = "error";
+                    status.textContent =
+                        data.message || "Unable to verify email.";
+                }
+
+            } catch (error) {
+                button.disabled = false;
+                button.textContent = "Try Again";
+                status.className = "error";
+                status.textContent =
+                    "Unable to connect to the server. Please try again.";
+            }
+        });
+    </script>
+
+</body>
+</html>

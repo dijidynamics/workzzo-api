@@ -1,8 +1,16 @@
 const express = require("express");
 const cors = require("cors");
 const pool = require("./config/db");
+const path = require("path");
 
 const app = express();
+
+// WorkZzo - Admin Email Verification Page
+app.get("/verify-email", (req, res) => {
+    res.sendFile(
+        path.join(__dirname, "views", "verify-email.html")
+    );
+});
 
 //Middleware
 app.use(cors());

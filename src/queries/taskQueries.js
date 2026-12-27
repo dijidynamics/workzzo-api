@@ -1,55 +1,293 @@
 const pool = require("../config/db");
 
-//SELECT ALL TASKS
+
+// SELECT ALL TASKS
 const getAllTasks = async () => {
+
     const result = await pool.query(
         "SELECT * FROM workzzotask ORDER BY id ASC"
     );
+
     return result.rows;
 };
 
-//INSERT NEW TASK
-const insertTask = async (task_name, description, assign_to) => {
+
+// INSERT NEW TASK
+const insertTask = async (
+    task_name,
+    description,
+    assign_to
+) => {
+
     const result = await pool.query(
-        `INSERT INTO workzzotask 
+        `INSERT INTO workzzotask
         (task_name, description, assign_to)
         VALUES ($1, $2, $3)
         RETURNING *`,
         [task_name, description, assign_to]
-    )
+    );
+
     return result.rows[0];
 };
 
-//INSERT NEW ADMIN
+
+// INSERT NEW ADMIN
 const insertAdmin = async (
     username,
     password_hash,
-    organization_name ) => {
-        const result = await pool.query(
-            `INSERT INTO workzzoadmin
-            (username, password_hash, organization_name)
-            VALUES ($1, $2, $3)
-            RETURNING id, username, organization_name, created_at`,
-            [username, password_hash, organization_name]
-        );
-        return result.rows[0];
-    };
-
-
-// check login details
-const getAdminByEmail = async (username) => {
+    organization_name
+) => {
 
     const result = await pool.query(
-        `SELECT id, username, password_hash, organization_name
-         FROM workzzoadmin WHERE username = $1`,
-         [username]
+        `INSERT INTO workzzoadmin
+        (username, password_hash, organization_name)
+        VALUES ($1, $2, $3)
+        RETURNING id, username, organization_name, created_at`,
+        [username, password_hash, organization_name]
     );
+
     return result.rows[0];
 };
 
+
+// FIND ADMIN BY EMAIL
+const getAdminByEmail = async (username) => {
+
+    const result = await pool.query(
+        `SELECT
+            id,
+            username,
+            password_hash,
+            organization_name,
+            is_email_verified,
+            account_status
+        FROM workzzoadmin
+        WHERE username = $1`,
+        [username]
+    );
+
+    return result.rows[0];
+};
+
+
+// INSERT ADMIN LOGIN SESSION
+const insertAdminSession = async (
+    admin_id,
+    token_hash
+) => {
+
+    const result = await pool.query(
+        `INSERT INTO workzzosessions
+        (admin_id, token_hash, expires_at)
+        VALUES (
+            $1,
+            $2,
+            CURRENT_TIMESTAMP + INTERVAL '7 days'
+        )
+        RETURNING id, admin_id, expires_at`,
+        [admin_id, token_hash]
+    );
+
+    return result.rows[0];
+};
+
+
+// CHECK ADMIN SESSION
+const getAdminSession = async (token_hash) => {
+
+    const result = await pool.query(
+        `SELECT
+            s.id AS session_id,
+            s.expires_at,
+            a.id,
+            a.username,
+            a.organization_name
+        FROM workzzosessions s
+        INNER JOIN workzzoadmin a
+            ON a.id = s.admin_id
+        WHERE s.token_hash = $1
+            AND s.revoked_at IS NULL
+            AND s.expires_at > CURRENT_TIMESTAMP
+            AND a.is_email_verified = TRUE
+            AND a.account_status = 'active'`,
+        [token_hash]
+    );
+
+    return result.rows[0];
+};
+
+
+// REVOKE ADMIN SESSION
+const revokeAdminSession = async (token_hash) => {
+
+    const result = await pool.query(
+        `UPDATE workzzosessions
+        SET revoked_at = CURRENT_TIMESTAMP
+        WHERE token_hash = $1
+        AND revoked_at IS NULL
+        RETURNING id`,
+        [token_hash]
+    );
+
+    return result.rows[0];
+};
+
+
+// CREATE ADMIN AND EMAIL VERIFICATION TOGETHER
+const createAdminWithVerification = async (
+    username,
+    hashedPassword,
+    organizationName,
+    tokenHash
+) => {
+
+    const client = await pool.connect();
+
+    try {
+
+        await client.query("BEGIN");
+
+        const adminResult = await client.query(
+            `INSERT INTO workzzoadmin
+            (
+                username,
+                password_hash,
+                organization_name
+            )
+            VALUES ($1, $2, $3)
+            RETURNING
+                id,
+                username,
+                organization_name,
+                created_at`,
+            [
+                username,
+                hashedPassword,
+                organizationName
+            ]
+        );
+
+        const admin = adminResult.rows[0];
+
+        await client.query(
+            `INSERT INTO workzzoemailverification
+            (
+                admin_id,
+                token_hash
+            )
+            VALUES (
+                $1,
+                $2
+            )`,
+            [admin.id, tokenHash]
+        );
+
+        await client.query("COMMIT");
+
+        return admin;
+
+    } catch (error) {
+
+        await client.query("ROLLBACK");
+
+        throw error;
+
+    } finally {
+
+        client.release();
+    }
+};
+
+
+// CONFIRM EMAIL VERIFICATION
+const confirmEmailVerification = async (tokenHash) => {
+
+    const client = await pool.connect();
+
+    try {
+
+        await client.query("BEGIN");
+
+        // FIND UNUSED TOKEN AND LOCK ACCOUNT
+        const verificationResult = await client.query(
+            `SELECT
+                v.id AS verification_id,
+                v.admin_id
+            FROM workzzoemailverification v
+            INNER JOIN workzzoadmin a
+                ON a.id = v.admin_id
+            WHERE v.token_hash = $1
+                AND v.is_used = FALSE
+                AND a.is_email_verified = FALSE
+                AND a.account_status = 'pending'
+            FOR UPDATE OF a, v`,
+            [tokenHash]
+        );
+
+        // INVALID, USED OR INELIGIBLE TOKEN
+        if (verificationResult.rows.length === 0) {
+
+            await client.query("ROLLBACK");
+
+            return null;
+        }
+
+        const { admin_id } = verificationResult.rows[0];
+
+        // ACTIVATE ADMIN ACCOUNT
+        const adminResult = await client.query(
+            `UPDATE workzzoadmin
+            SET
+                is_email_verified = TRUE,
+                account_status = 'active'
+            WHERE id = $1
+                AND is_email_verified = FALSE
+                AND account_status = 'pending'
+            RETURNING
+                id,
+                username,
+                organization_name,
+                is_email_verified,
+                account_status`,
+            [admin_id]
+        );
+
+        // INVALIDATE ALL UNUSED TOKENS FOR THIS ADMIN
+        await client.query(
+            `UPDATE workzzoemailverification
+            SET is_used = TRUE
+            WHERE admin_id = $1
+                AND is_used = FALSE`,
+            [admin_id]
+        );
+
+        await client.query("COMMIT");
+
+        return adminResult.rows[0];
+
+    } catch (error) {
+
+        await client.query("ROLLBACK");
+
+        throw error;
+
+    } finally {
+
+        client.release();
+    }
+};
+
+
+
+// EXPORT QUERY FUNCTIONS
 module.exports = {
     getAllTasks,
     insertTask,
     insertAdmin,
-    getAdminByEmail
+    getAdminByEmail,
+    insertAdminSession,
+    getAdminSession,
+    revokeAdminSession,
+    createAdminWithVerification,
+    confirmEmailVerification
 };

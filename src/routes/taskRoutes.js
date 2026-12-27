@@ -2,19 +2,39 @@ const express = require("express");
 
 const router = express.Router();
 
-//Import tash controller
-const { getTasks, createTask, signupAdmin, loginAdmin } = require("../controllers/taskController");
+// IMPORT TASK CONTROLLERS
+const {
+    getTasks,
+    createTask,
+    signupAdmin,
+    loginAdmin,
+    checkSession,
+    logoutAdmin
+} = require("../controllers/taskController");
 
 
-//GET ALL TASKS
+// GET ALL TASKS
 router.get("/getalltasks", getTasks);
 
-//Create
+
+// CREATE TASK
 router.post("/inserttask", createTask);
 
-//Create
+
+// ADMIN SIGNUP
 router.post("/insertAdmin", signupAdmin);
 
+
+// ADMIN LOGIN
 router.post("/loginAdmin", loginAdmin);
+
+
+// CHECK LOGIN SESSION
+router.get("/checkSession", checkSession);
+
+
+// LOGOUT ADMIN
+router.post("/logoutAdmin", logoutAdmin);
+
 
 module.exports = router;
