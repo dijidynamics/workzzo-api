@@ -279,6 +279,63 @@ const confirmEmailVerification = async (tokenHash) => {
 
 
 
+
+// GET ACTIVE ORGANIZATION ADMIN
+
+const getOrganizationAdmin = async (userId) => {
+
+    const result = await pool.query(
+        `SELECT
+            o.id AS organization_id,
+            o.organization_name,
+            m.user_id,
+            m.role,
+            m.membership_status
+        FROM workzzomemberships AS m
+        INNER JOIN workzzoorganizations AS o
+            ON o.id = m.organization_id
+        INNER JOIN workzzoadmin AS a
+            ON a.id = m.user_id
+        WHERE m.user_id = $1
+            AND m.role = 'admin'
+            AND m.membership_status = 'active'
+            AND a.is_email_verified = TRUE
+            AND a.account_status = 'active'`,
+        [userId]
+    );
+
+    return result.rows;
+};
+
+
+// GET ALL TEAM MEMBERS BY ORGANIZATION
+
+const getTeamMembers = async (
+    organizationId
+) => {
+
+    const result = await pool.query(
+        `SELECT
+            m.id AS membership_id,
+            m.organization_id,
+            m.user_id,
+            m.full_name,
+            a.username AS email,
+            m.position,
+            m.role,
+            m.membership_status,
+            m.created_at
+        FROM workzzomemberships AS m
+        INNER JOIN workzzoadmin AS a
+            ON a.id = m.user_id
+        WHERE m.organization_id = $1
+        ORDER BY m.id ASC`,
+        [organizationId]
+    );
+
+    return result.rows;
+};
+
 // EXPORT QUERY FUNCTIONS
 module.exports = {
     getAllTasks,
@@ -289,5 +346,8 @@ module.exports = {
     getAdminSession,
     revokeAdminSession,
     createAdminWithVerification,
-    confirmEmailVerification
+    confirmEmailVerification,
+
+    getOrganizationAdmin,
+    getTeamMembers
 };
