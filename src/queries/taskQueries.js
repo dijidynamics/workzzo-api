@@ -336,6 +336,112 @@ const getTeamMembers = async (
     return result.rows;
 };
 
+
+// CREATE INVITED TEAM MEMBER
+const createInvitedTeamMember = async (
+    organizationId,
+    fullName,
+    email,
+    position,
+    role,
+    passwordHash,
+    passwordExpiresAt
+) => {
+    const client = await pool.connect();
+
+    try {
+
+        await client.query("BEGIN");
+
+        // 1. CREATE EMPLOYEE LOGIN ACCOUNT
+        const userResult = await client.query(
+            `INSERT INTO workzzoadmin
+            (
+                username,
+                password_hash,
+                organization_name,
+                user_role,
+                is_email_verified,
+                account_status,
+                must_change_password,
+                temporary_password_expires_at
+            )
+            SELECT
+                $1,
+                $2,
+                organization_name,
+                $3,
+                FALSE,
+                'pending',
+                TRUE,
+                $4
+            FROM workzzoorganizations
+            WHERE id = $5
+            RETURNING id, username`,
+            [
+                email,
+                passwordHash,
+                role,
+                passwordExpiresAt,
+                organizationId
+            ]
+        );
+
+        if (userResult.rows.length !== 1) {
+            throw new Error("Organization not found");
+        }
+
+        const user = userResult.rows[0];
+
+        // 2. CREATE ORGANIZATION MEMBERSHIP
+        const membershipResult = await client.query(
+            `INSERT INTO workzzomemberships
+            (
+                organization_id,
+                user_id,
+                full_name,
+                position,
+                role,
+                membership_status
+            )
+            VALUES ($1, $2, $3, $4, $5, 'pending')
+            RETURNING
+                id,
+                organization_id,
+                user_id,
+                full_name,
+                position,
+                role,
+                membership_status`,
+            [
+                organizationId,
+                user.id,
+                fullName,
+                position,
+                role
+            ]
+        );
+
+        await client.query("COMMIT");
+
+        return {
+            user: user,
+            membership: membershipResult.rows[0]
+        };
+
+    } catch (error) {
+
+        await client.query("ROLLBACK");
+
+        throw error;
+
+    } finally {
+
+        client.release();
+
+    }
+};
+
 // EXPORT QUERY FUNCTIONS
 module.exports = {
     getAllTasks,
@@ -347,7 +453,7 @@ module.exports = {
     revokeAdminSession,
     createAdminWithVerification,
     confirmEmailVerification,
-
     getOrganizationAdmin,
-    getTeamMembers
+    getTeamMembers,
+    createInvitedTeamMember,
 };

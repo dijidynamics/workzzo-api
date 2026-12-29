@@ -1,4 +1,5 @@
 // IMPORT QUERY FUNCTIONS
+// IMPORT QUERY FUNCTIONS
 const {
     getAllTasks,
     insertTask,
@@ -7,7 +8,9 @@ const {
     getAdminSession,
     revokeAdminSession,
     createAdminWithVerification,
-     confirmEmailVerification
+    confirmEmailVerification,
+    getOrganizationAdmin,
+    getTeamMembers
 } = require("../queries/taskQueries");
 
 const bcrypt = require("bcryptjs");
@@ -462,6 +465,218 @@ const verifyAdminEmail = async (req, res) => {
         });
     }
 };
+
+// GET ALL TEAM MEMBERS
+const getAllTeamMembers = async (req, res) => {
+
+    try {
+
+        // STEP 1: READ LOGIN TOKEN
+        const tokenHash = getTokenHash(req);
+
+        if (!tokenHash) {
+            return res.status(401).json({
+                success: false,
+                message: "Session token required"
+            });
+        }
+
+        // STEP 2: CHECK LOGIN SESSION
+        const session = await getAdminSession(
+            tokenHash
+        );
+
+        if (!session) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid or expired session"
+            });
+        }
+
+        // STEP 3: CHECK ORGANIZATION ADMIN
+        const organizations = await getOrganizationAdmin(
+            session.id
+        );
+
+        if (organizations.length === 0) {
+            return res.status(403).json({
+                success: false,
+                message: "Organization admin access required"
+            });
+        }
+
+        // STEP 4: CHECK ONE ORGANIZATION
+        if (organizations.length !== 1) {
+            return res.status(409).json({
+                success: false,
+                message: "Organization configuration error"
+            });
+        }
+
+        const organization = organizations[0];
+
+        // STEP 5: GET TEAM MEMBERS
+        const members = await getTeamMembers(
+            organization.organization_id
+        );
+
+        // STEP 6: SEND RESPONSE
+        return res.status(200).json({
+            success: true,
+            message: "Team members retrieved successfully",
+            organization: {
+                id: organization.organization_id,
+                name: organization.organization_name
+            },
+            data: members
+        });
+
+    } catch (error) {
+
+        console.error(
+            "Get team members error:",
+            error.message
+        );
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to retrieve team members"
+        });
+    }
+};
+
+
+// ADD TEAM MEMBER
+const addTeamMember = async (req, res) => {
+
+    try {
+
+        // STEP 1: READ LOGIN TOKEN
+        const tokenHash = getTokenHash(req);
+
+        if (!tokenHash) {
+            return res.status(401).json({
+                success: false,
+                message: "Session token required"
+            });
+        }
+
+        // STEP 2: VERIFY LOGIN SESSION
+        const session = await getAdminSession(
+            tokenHash
+        );
+
+        if (!session) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid or expired session"
+            });
+        }
+
+        // STEP 3: VERIFY ORGANIZATION ADMIN
+        const organizations = await getOrganizationAdmin(
+            session.id
+        );
+
+        if (organizations.length === 0) {
+            return res.status(403).json({
+                success: false,
+                message: "Organization admin access required"
+            });
+        }
+
+        if (organizations.length !== 1) {
+            return res.status(409).json({
+                success: false,
+                message: "Organization configuration error"
+            });
+        }
+
+        const organization = organizations[0];
+
+        // STEP 4: READ MEMBER DETAILS
+        const { full_name, email, position, role } =
+            req.body || {};
+
+        // STEP 5: VALIDATE REQUIRED FIELDS
+        if (
+            typeof full_name !== "string" ||
+            typeof email !== "string" ||
+            typeof position !== "string" ||
+            typeof role !== "string" ||
+            !full_name.trim() ||
+            !email.trim() ||
+            !position.trim()
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "All fields are required"
+            });
+        }
+
+        // STEP 6: VALIDATE EMAIL
+        const normalizedEmail =
+            email.trim().toLowerCase();
+
+        if (
+            normalizedEmail.length > 254 ||
+            !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(
+                normalizedEmail
+            )
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid email address"
+            });
+        }
+
+        // STEP 7: VALIDATE TEXT LENGTH
+        if (
+            full_name.trim().length > 150 ||
+            position.trim().length > 150
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Name or designation is too long"
+            });
+        }
+
+        // STEP 8: VALIDATE MEMBER ROLE
+        const allowedRoles = [
+            "staff",
+            "team_leader",
+            "manager"
+        ];
+
+        if (!allowedRoles.includes(role)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid member role"
+            });
+        }
+
+        // STEP 9: INVITATION NOT ENABLED YET
+        return res.status(501).json({
+            success: false,
+            message:
+                "Member invitation is not enabled yet"
+        });
+
+    } catch (error) {
+
+        console.error(
+            "Add team member error:",
+            error.message
+        );
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to process team member"
+        });
+    }
+};
+
+// EXPORT FUNCTIONS
 // EXPORT FUNCTIONS
 module.exports = {
     getTasks,
@@ -470,5 +685,7 @@ module.exports = {
     loginAdmin,
     checkSession,
     logoutAdmin,
-    verifyAdminEmail
+    verifyAdminEmail,
+    getAllTeamMembers,
+    addTeamMember
 };

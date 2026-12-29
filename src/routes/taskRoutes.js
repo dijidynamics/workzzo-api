@@ -10,7 +10,9 @@ const {
     loginAdmin,
     checkSession,
     logoutAdmin,
-    verifyAdminEmail
+    verifyAdminEmail,
+    getAllTeamMembers,
+    addTeamMember
 } = require("../controllers/taskController");
 
 // GET ALL TASKS
@@ -33,5 +35,11 @@ router.post("/logoutAdmin", logoutAdmin);
 
 // VERIFY ADMIN EMAIL
 router.post("/verifyAdminEmail", verifyAdminEmail);
+
+// GET ALL TEAM MEMBERS
+router.get("/getTeamMembers", getAllTeamMembers);
+
+// ADD TEAM MEMBER
+router.post("/addTeamMember", addTeamMember);
 
 module.exports = router;
